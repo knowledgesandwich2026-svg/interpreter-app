@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>مترجم فوري</title>
+<style>
+:root{--bg:#14110f;--bg2:#1e1a17;--ink:#f5efe7;--dim:#a89a8c;--accent:#f0a860;--ar:#f0a860;--en:#8fd0c0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 80% at 50% 0%,#241d18 0%,var(--bg) 60%);color:var(--ink);
+font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px;flex:0 0 auto}
+h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.2px;color:var(--dim)}
+.gear{background:none;border:0;color:var(--dim);font-size:20px;padding:6px 8px}
+#log{flex:1 1 auto;overflow-y:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
+.turn{display:flex;flex-direction:column;gap:5px;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.src{font-size:15px;color:var(--dim);line-height:1.45}
+.dst{font-size:22px;line-height:1.35;font-weight:600}
+.dst.ar{color:var(--ar)}.dst.en{color:var(--en);direction:ltr;text-align:right}
+.meta{font-size:11px;color:#6f6255;letter-spacing:.3px}
+footer{flex:0 0 auto;padding:10px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,#0f0c0a 40%)}
+#start{width:100%;padding:16px;border-radius:18px;border:1px solid #3a2f26;background:linear-gradient(180deg,#2a221c,#201a15);color:var(--ink);font-size:17px;font-weight:600}
+#start.live{border-color:#4a3a2a;background:linear-gradient(180deg,#3a2a1a,#241a12)}
+#status{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--dim);padding:6px 0 0;min-height:20px}
+.dot{width:9px;height:9px;border-radius:50%;background:#5a4a3a;flex:0 0 auto}
+.dot.on{background:#7fd08a;box-shadow:0 0 0 0 rgba(127,208,138,.6);animation:pulse 1.6s infinite}
+.dot.busy{background:var(--accent);animation:pulse 1s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,168,96,.5)}70%{box-shadow:0 0 0 10px rgba(240,168,96,0)}100%{box-shadow:0 0 0 0 rgba(240,168,96,0)}}
+#notice{display:none;background:#3a2f14;border:1px solid #6b5522;color:#ffe9b0;padding:10px 12px;border-radius:12px;font-size:13px;margin:0 0 8px;line-height:1.5}
+#err{display:none;background:#3a1414;border:1px solid #6b2222;color:#ffd9d9;padding:10px 12px;border-radius:12px;font-size:13px;margin:0 0 8px;white-space:pre-wrap;max-height:40vh;overflow:auto}
+#panel{position:fixed;inset:0;background:#0e0c0a;padding:18px;display:none;flex-direction:column;gap:12px;z-index:9;overflow:auto}
+#panel h2{font-size:16px;margin:0}
+#panel label{font-size:13px;color:var(--dim)}
+#panel input,#panel select{width:100%;padding:12px;border-radius:12px;border:1px solid #3a2f26;background:#1a1512;color:var(--ink);font-size:15px}
+#panel .row{display:flex;gap:10px}
+#panel button{padding:12px 16px;border-radius:12px;border:1px solid #3a2f26;background:#241d18;color:var(--ink);font-size:15px}
+#panel .hint{font-size:12px;color:#6f6255;line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <h1>مترجم فوري</h1>
+  <button class="gear" id="gear" aria-label="إعدادات">&#9881;</button>
+</header>
+<div id="log"></div>
+<footer>
+  <div id="notice"></div>
+  <div id="err"></div>
+  <button id="start">ابدأ الاستماع</button>
+  <div id="status"><span class="dot" id="dot"></span><span id="statusText">جاهز</span></div>
+</footer>
+
+<div id="panel">
+  <h2>الإعدادات</h2>
+  <label for="key">مفتاح Groq API</label>
+  <input id="key" type="password" placeholder="gsk_..." autocomplete="off">
+  <label for="voice">صوت النطق العربي</label>
+  <select id="voice"></select>
+  <label for="thr">حساسية المايك</label>
+  <input id="thr" type="range" min="0.004" max="0.06" step="0.002">
+  <label for="tryText">جرّب جملة (إنجليزي أو عربي) وشوف الترجمة قبل النطق</label>
+  <input id="tryText" type="text" placeholder="مثال: I will meet Mohamed at eight tomorrow" autocomplete="off">
+  <button id="try">جرّب الجملة</button>
+  <div class="hint" id="tryOut"></div>
+  <div class="hint" id="hint"></div>
+  <div class="row"><button id="save">حفظ</button><button id="close">إغلاق</button><button id="clear">مسح السجل</button></div>
+  <div class="hint">الصوت بيتعالج على جهازك للكشف عن نهاية الجملة، وبعدها الجملة بس بتتبعت لـGroq للتحويل والترجمة.</div>
+</div>
+
+<script>
+const ASR_MODEL = 'whisper-large-v3-turbo';
+const MT_MODEL  = 'qwen/qwen3.8-27b';
+const MT_FALLBACK = 'openai/gpt-oss-20b';
+const SAMPLE_RATE = 16000;
+const SILENCE_MS = 800;      // silence that ends a sentence
+const MIN_SPEECH_MS = 600;   // ignore blips shorter than this
+const MAX_SENTENCE_MS = 15000;
+const PREROLL_MS = 350;
+const ECHO_MS = 300;         // keep the mic muted this long after our own speech
+const HALLUCINATION = /(شكرا?\s*للمشاهدة|شكرا?\s*على\s*المشاهدة|ترجمة\s*نانسي|نانسي\s*قنقر|اشترك\s*في\s*القناة|thank\s*you\s*for\s*watching|thanks\s*for\s*watching|subscribe|amara\.org|\[?\s*موسيقى\s*\]?|♪)/i;
+
+const $ = id => document.getElementById(id);
+const state = {running:false, speaking:false, key:'', voiceName:'', threshold:0.012, muteUntil:0};
+
+function err(msg){
+  const e = $('err');
+  e.style.display = msg ? 'block' : 'none';
+  e.textContent = msg || '';
+}
+function notice(msg){
+  const n = $('notice');
+  n.style.display = msg ? 'block' : 'none';
+  n.textContent = msg || '';
+}
+function status(text, cls){
+  $('statusText').textContent = text;
+  $('dot').className = 'dot' + (cls ? ' ' + cls : '');
+}
+function addTurn(src, dst, target, ms){
+  const t = document.createElement('div');
+  t.className = 'turn';
+  const s = document.createElement('div'); s.className = 'src'; s.textContent = src; s.dir = 'auto';
+  const d = document.createElement('div'); d.className = 'dst ' + (target === 'ar' ? 'ar' : 'en'); d.textContent = dst;
+  const m = document.createElement('div'); m.className = 'meta'; m.textContent = ms;
+  t.append(s, d, m);
+  $('log').appendChild(t);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+// ---------- settings ----------
+function loadSettings(){
+  state.key = localStorage.getItem('groq_key') || '';
+  state.voiceName = localStorage.getItem('ar_voice') || '';
+  const th = parseFloat(localStorage.getItem('vad_thr') || '');
+  if (!isNaN(th)) state.threshold = th;
+  $('key').value = state.key;
+  $('thr').value = state.threshold;
+}
+function fillVoices(){
+  const sel = $('voice');
+  const voices = speechSynthesis.getVoices().filter(v => (v.lang || '').toLowerCase().startsWith('ar'));
+  sel.innerHTML = '';
+  if (!voices.length){
+    const o = document.createElement('option'); o.value = ''; o.textContent = 'مفيش صوت عربي على الجهاز';
+    sel.appendChild(o); return;
+  }
+  voices.sort((a,b) => (b.lang.toLowerCase()==='ar-eg') - (a.lang.toLowerCase()==='ar-eg'));
+  voices.forEach(v => {
+    const o = document.createElement('option');
+    o.value = v.name; o.textContent = v.name + ' — ' + v.lang;
+    sel.appendChild(o);
+  });
+  const chosen = voices.find(v => v.name === state.voiceName) || voices[0];
+  sel.value = chosen.name;
+  $('hint').textContent = voices.map(v => v.lang).join(' · ');
+}
+if ('speechSynthesis' in window){
+  speechSynthesis.onvoiceschanged = fillVoices;
+  fillVoices();
+}
+$('gear').onclick = () => { $('panel').style.display = 'flex'; fillVoices(); };
+$('close').onclick = () => { $('panel').style.display = 'none'; };
+$('clear').onclick = () => { $('log').innerHTML = ''; };
+$('try').onclick = async () => {
+  const t = ($('tryText').value || '').trim();
+  const out = $('tryOut');
+  if (!t){ out.textContent = 'اكتب جملة الأول.'; return; }
+  if (!state.key){ out.textContent = 'حط مفتاح Groq الأول واحفظ.'; return; }
+  out.textContent = '…';
+  try{
+    const r = await translateText(t);
+    const target = r.target === 'ar' ? 'ar' : 'en';
+    out.textContent = (target === 'ar' ? 'عربي: ' : 'English: ') + r.translation;
+    speak(r.translation, target);
+  }catch(e){ out.textContent = 'خطأ: ' + e.message; }
+};
+$('save').onclick = () => {
+  state.key = $('key').value.trim();
+  state.voiceName = $('voice').value;
+  state.threshold = parseFloat($('thr').value);
+  localStorage.setItem('groq_key', state.key);
+  localStorage.setItem('ar_voice', state.voiceName);
+  localStorage.setItem('vad_thr', String(state.threshold));
+  $('panel').style.display = 'none';
+  err('');
+};
+loadSettings();
+
+// one-time setup link: /#k=KEY -> save on device, then strip the hash from the address bar
+function applyHashKey(){
+  const h = location.hash || '';
+  if (h.indexOf('#k=') !== 0) return false;
+  const v = decodeURIComponent(h.slice(3)).trim();
+  if (v){
+    localStorage.setItem('groq_key', v);
+    state.key = v;
+    $('key').value = v;
+    err('');
+    status('المفتاح اتحفظ على الجهاز ✓', 'on');
+  }
+  history.replaceState(null, '', location.pathname + location.search);
+  return true;
+}
+applyHashKey();
+window.addEventListener('hashchange', applyHashKey);
+
+// ---------- audio ----------
+let audioCtx, micStream, procNode, srcNode;
+let pcmBuf = [], pcmBase = 0, absSamples = 0, sampleRate = 48000;
+let speechStart = 0, lastVoice = 0, inSpeech = false;
+let noiseFloor = 0.004;
+let lastSpokenLang = '', lastSpokenText = '', spokeEndedAt = 0;
+let lastAsrText = '', lastAsrAt = 0;
+
+function resetPcm(){
+  pcmBuf = []; pcmBase = 0; absSamples = 0;
+  inSpeech = false; speechStart = 0; lastVoice = 0;
+}
+
+function makeCtx(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  try { return new AC({sampleRate: SAMPLE_RATE}); } catch(e){ return new AC(); }
+}
+
+async function start(){
+  if (state.running){ stop(); return; }
+  if (!state.key){ $('panel').style.display = 'flex'; err('محتاج مفتاح Groq الأول — حطه في الإعدادات.'); return; }
+  try{
+    micStream = await navigator.mediaDevices.getUserMedia({audio:{
+      echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1
+    }});
+  }catch(e){ err('مش قادر أوصل للمايك: ' + e.message); return; }
+
+  audioCtx = makeCtx();
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  sampleRate = audioCtx.sampleRate;
+  srcNode = audioCtx.createMediaStreamSource(micStream);
+  procNode = audioCtx.createScriptProcessor(2048, 1, 1);
+  pcmBuf = []; pcmBase = 0; absSamples = 0; inSpeech = false; speechStart = 0;
+  procNode.onaudioprocess = ev => {
+    const d = ev.inputBuffer.getChannelData(0);
+    const copy = new Float32Array(d.length);
+    copy.set(d);
+    pcmBuf.push(copy);
+    absSamples += copy.length;
+    const keep = Math.round(sampleRate * 25);
+    while (pcmBuf.length > 1 && (absSamples - pcmBase - pcmBuf[0].length) > keep){
+      pcmBase += pcmBuf[0].length; pcmBuf.shift();
+    }
+    vadStep(copy, absSamples);
+  };
+  srcNode.connect(procNode);
+  const mute = audioCtx.createGain();
+  mute.gain.value = 0;
+  procNode.connect(mute);
+  mute.connect(audioCtx.destination);
+
+  state.running = true;
+  $('start').textContent = 'وقف';
+  $('start').classList.add('live');
+  status('بسمع…', 'on');
+  err('');
+}
+
+function stop(){
+  state.running = false;
+  $('start').textContent = 'ابدأ الاستماع';
+  $('start').classList.remove('live');
+  status('واقف');
+  try{ if (procNode){ procNode.onaudioprocess = null; procNode.disconnect(); } }catch(e){}
+  try{ if (srcNode) srcNode.disconnect(); }catch(e){}
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  if (audioCtx) audioCtx.close();
+  audioCtx = null; procNode = null; srcNode = null; micStream = null;
+  pcmBuf = []; pcmBase = 0; absSamples = 0; inSpeech = false; speechStart = 0;
+  speechSynthesis.cancel();
+}
+
+const msToSamples = ms => Math.round(ms * sampleRate / 1000);
+
+function effThreshold(){
+  return Math.max(state.threshold, noiseFloor * 2.2);
+}
+
+function vadStep(frame, absEnd){
+  if (!state.running) return;
+  let s = 0;
+  for (let i = 0; i < frame.length; i++) s += frame[i] * frame[i];
+  const level = Math.sqrt(s / frame.length);
+  if (state.speaking || performance.now() < state.muteUntil){
+    // ignore our own voice, and the room's echo of it
+    inSpeech = false; speechStart = 0;
+    return;
+  }
+  const thr = effThreshold();
+  if (!inSpeech && level < thr){
+    // learn the background noise slowly, only while nobody is talking
+    noiseFloor = noiseFloor * 0.97 + level * 0.03;
+    if (noiseFloor < 0.002) noiseFloor = 0.002;
+  }
+  if (!inSpeech && level > thr){
+    inSpeech = true;
+    speechStart = absEnd - frame.length - msToSamples(PREROLL_MS);
+    lastVoice = absEnd;
+    status('بسمعك…', 'on');
+  } else if (inSpeech){
+    if (level > thr) lastVoice = absEnd;
+    const silentMs = (absEnd - lastVoice) * 1000 / sampleRate;
+    const spokenMs = (absEnd - speechStart) * 1000 / sampleRate;
+    if ((silentMs > SILENCE_MS && spokenMs > MIN_SPEECH_MS) || spokenMs > MAX_SENTENCE_MS){
+      const from = speechStart, to = lastVoice + msToSamples(120);
+      inSpeech = false; speechStart = 0;
+      handleSentence(from, to);
+    }
+  }
+}
+
+function extractPcm(from, to){
+  from = Math.max(from, pcmBase);
+  to = Math.min(to, absSamples);
+  if (to <= from) return null;
+  const out = new Float32Array(to - from);
+  let idx = pcmBase, o = 0;
+  for (const f of pcmBuf){
+    const fEnd = idx + f.length;
+    if (fEnd <= from){ idx = fEnd; continue; }
+    if (idx >= to) break;
+    const a = Math.max(0, from - idx);
+    const b = Math.min(f.length, to - idx);
+    if (b > a){ out.set(f.subarray(a, b), o); o += b - a; }
+    idx = fEnd;
+  }
+  return out.subarray(0, o);
+}
+
+function encodeWav(samples, rate){
+  let data = samples, outRate = rate;
+  if (rate > 16000){
+    const ratio = rate / 16000;
+    const n = Math.floor(samples.length / ratio);
+    const d = new Float32Array(n);
+    for (let i = 0; i < n; i++){
+      const x = i * ratio, i0 = Math.floor(x), fr = x - i0;
+      const a = samples[i0] || 0;
+      const b = samples[i0 + 1] !== undefined ? samples[i0 + 1] : a;
+      d[i] = a + (b - a) * fr;
+    }
+    data = d; outRate = 16000;
+  }
+  const buf = new ArrayBuffer(44 + data.length * 2);
+  const v = new DataView(buf);
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + data.length * 2, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, outRate, true); v.setUint32(28, outRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, data.length * 2, true);
+  let off = 44;
+  for (let i = 0; i < data.length; i++){
+    let x = Math.max(-1, Math.min(1, data[i]));
+    v.setInt16(off, x < 0 ? x * 0x8000 : x * 0x7FFF, true);
+    off += 2;
+  }
+  return new Blob([buf], {type:'audio/wav'});
+}
+
+// ---------- translation ----------
+const MT_SYS = [
+  'You are a live interpreter between one Arabic speaker and one English speaker.',
+  'Detect the language of the input.',
+  'If the input is Arabic in any dialect: translate it into natural SPOKEN English, the way people talk (contractions, everyday words). Never formal or written-style English.',
+  'If the input is any other language: translate it into EGYPTIAN COLLOQUIAL ARABIC as spoken in the street (العامية المصرية). Never Modern Standard Arabic.',
+  'Egyptian style rules: use words like هقابل، مش، عشان، دلوقتي، فين، إيه، خد، تعالى، بكرة، امبارح، لسه، كمان، خالص، قوي، بتاع، خلاص، يعني.',
+  'Never use: سوف، لقد، يجب عليّ، أريد أن، هل، ليس، الذي، التي، إنّ، كذلك، بالإضافة إلى، ومن ثم، حيث.',
+  'If a sentence has an official term, use the Egyptian word people actually say for it.',
+  'Think the meaning in Egyptian first, then say it. Do not translate word by word.',
+  'Keep it short and spoken, no explanations.',
+  'Reply with JSON only: {"target":"en"|"ar","translation":"..."}'
+].join(' ');
+
+async function mtCall(text, model, useJsonMode){
+  const body = {
+    model,
+    temperature: 0.2,
+    max_tokens: 300,
+    messages:[{role:'system', content: MT_SYS},{role:'user', content: text}]
+  };
+  if (useJsonMode) body.response_format = {type:'json_object'};
+  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method:'POST',
+    headers:{'Authorization':'Bearer ' + state.key, 'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Groq MT ' + r.status + ': ' + (j.error && j.error.message || ''));
+  const raw = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '').trim();
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch(e){
+    const m = raw.match(/\{[\s\S]*\}/); if (m) { try { parsed = JSON.parse(m[0]); } catch(e2){} }
+  }
+  if (!parsed || !parsed.translation) throw new Error('رد غير مفهوم من الموديل');
+  return parsed;
+}
+
+async function translateText(text){
+  try { return await mtCall(text, MT_MODEL, true); }
+  catch(e1){
+    try { return await mtCall(text, MT_FALLBACK, true); }
+    catch(e2){ return await mtCall(text, MT_FALLBACK, false); }
+  }
+}
+
+// ---------- pipeline ----------
+let queue = Promise.resolve();
+function handleSentence(from, to){
+  const pcm = extractPcm(from, to);
+  if (!pcm) return;
+  const durMs = Math.round(pcm.length * 1000 / sampleRate);
+  if (durMs < MIN_SPEECH_MS) return;
+  let peak = 0;
+  for (let i = 0; i < pcm.length; i++){ const a = Math.abs(pcm[i]); if (a > peak) peak = a; }
+  if (peak < effThreshold()) return;
+  const blob = encodeWav(pcm, sampleRate);
+  if (!blob || blob.size < 6000) return;
+  queue = queue.then(() => runTurn(blob, durMs)).catch(e => { err('خطأ: ' + e.message); });
+}
+
+function norm(s){
+  return (s || '').toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function isArabic(s){ return /[\u0600-\u06FF]/.test(s); }
+function similar(a, b){
+  a = norm(a); b = norm(b);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length > 3 && b.length > 3 && (a.indexOf(b) !== -1 || b.indexOf(a) !== -1)) return true;
+  const wa = new Set(a.split(' ')), wb = new Set(b.split(' '));
+  let inter = 0;
+  wa.forEach(w => { if (wb.has(w)) inter++; });
+  // recall-based: a short echo fragment of a longer sentence still counts
+  return inter / Math.min(wa.size, wb.size) >= 0.6;
+}
+function rejectReason(text){
+  const n = norm(text);
+  if (n.replace(/\s/g, '').length < 2) return 'short';
+  if (HALLUCINATION.test(text)) return 'hallucination';
+  if (/^(.)\1{2,}$/.test(n.replace(/\s/g, ''))) return 'repeat';
+  if (lastAsrText && n === lastAsrText && performance.now() - lastAsrAt < 60000) return 'duplicate';
+  const lang = isArabic(text) ? 'ar' : 'en';
+  if (lastSpokenLang && lang === lastSpokenLang
+      && performance.now() - spokeEndedAt < 60000
+      && similar(text, lastSpokenText)) return 'echo';
+  // right after we finish speaking, anything in the language we just spoke is our own echo
+  if (lastSpokenLang && lang === lastSpokenLang && performance.now() - spokeEndedAt < 3000) return 'echo-recent';
+  return '';
+}
+
+async function runTurn(blob, durMs){
+  status('بحوّل الكلام…', 'busy');
+  const t0 = performance.now();
+  const fd = new FormData();
+  fd.append('file', blob, 'chunk.wav');
+  fd.append('model', ASR_MODEL);
+  fd.append('response_format', 'json');
+  fd.append('temperature', '0');
+  const r1 = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method:'POST', headers:{'Authorization':'Bearer ' + state.key}, body: fd
+  });
+  const j1 = await r1.json().catch(() => ({}));
+  if (!r1.ok) throw new Error('Groq STT ' + r1.status + ': ' + (j1.error && j1.error.message || ''));
+  const text = (j1.text || '').trim();
+  if (!text) { status('بسمع…', 'on'); return; }
+  const tAsr = performance.now() - t0;
+  const why = rejectReason(text);
+  if (why){ status('بسمع…', 'on'); return; }
+  lastAsrText = norm(text); lastAsrAt = performance.now();
+
+  status('بيترجم…', 'busy');
+  const t1 = performance.now();
+  const out = await translateText(text);
+  const tMt = performance.now() - t1;
+  const target = out.target === 'ar' ? 'ar' : 'en';
+  const translation = (out.translation || '').trim();
+  const total = Math.round(performance.now() - t0);
+  const durTxt = durMs ? ' · الصوت ' + (durMs / 1000).toFixed(1) + 'ث' : '';
+  addTurn(text, translation, target, 'تحويل ' + Math.round(tAsr) + 'ms · ترجمة ' + Math.round(tMt) + 'ms · إجمالي ' + total + 'ms' + durTxt);
+  speak(translation, target);
+}
+
+function speak(text, target){
+  if (!text || !('speechSynthesis' in window)) { status('بسمع…', 'on'); return; }
+  const u = new SpeechSynthesisUtterance(text);
+  const voices = speechSynthesis.getVoices();
+  let v = null;
+  if (target === 'ar'){
+    const isEg = x => /^ar[-_]eg/i.test(x.lang || '');
+    const isAr = x => /^ar/i.test(x.lang || '');
+    const egVoices = voices.filter(isEg);
+    const arVoices = voices.filter(isAr);
+    // Egyptian first: the chosen voice only counts if it is ar-EG, then any ar-EG, then the rest
+    v = voices.find(x => x.name === state.voiceName && isEg(x)) || egVoices[0] || null;
+    if (!v){
+      const other = voices.find(x => x.name === state.voiceName && isAr(x)) || arVoices[0] || null;
+      if (!other){
+        notice('مفيش صوت عربي على الجهاز، فالترجمة ظاهرة نص بس. ثبّت صوت عربي (مصري) من إعدادات الجهاز لو عايز تسمعها.');
+        status('بسمع…', 'on');
+        return;
+      }
+      notice('مفيش صوت مصري (ar-EG) على جهازك. اللي بتسمعه دلوقتي أقرب صوت متاح: ' + other.name + ' (' + other.lang + ') ونطقه مش مصري. لو عايز نطق مصري، ثبّت صوت عربي مصري من إعدادات الجهاز.');
+      v = other;
+    }
+    u.lang = v ? v.lang : 'ar-EG';
+  } else {
+    v = voices.find(x => (x.lang||'').toLowerCase().startsWith('en-us'))
+      || voices.find(x => (x.lang||'').toLowerCase().startsWith('en'));
+    u.lang = v ? v.lang : 'en-US';
+  }
+  if (v) u.voice = v;
+  notice('');
+  u.rate = 1.0; u.pitch = 1.0;
+  state.speaking = true;
+  lastSpokenLang = target;
+  lastSpokenText = text;
+  status('بينطق…', 'busy');
+  let finished = false;
+  const done = () => {
+    if (finished) return;
+    finished = true;
+    state.muteUntil = performance.now() + ECHO_MS;
+    setTimeout(() => {
+      state.speaking = false;
+      resetPcm();
+      spokeEndedAt = performance.now();
+      status('بسمع…', 'on');
+    }, ECHO_MS);
+  };
+  u.onend = done; u.onerror = done;
+  speechSynthesis.speak(u);
+  // safety: never stay muted forever
+  setTimeout(() => { if (state.speaking) done(); }, 1200 + text.length * 90);
+}
+
+$('start').onclick = start;
+window.addEventListener('error', e => err('خطأ في الصفحة: ' + (e.message || e)));
+</script>
+</body>
+</html>
